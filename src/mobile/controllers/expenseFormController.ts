@@ -1,4 +1,5 @@
 import { createLedgerAppService } from '../services/ledgerAppService';
+import { markExpenseSaved } from '../state/expenseRefreshStore';
 import { DEFAULT_CURRENCY_CODE } from '../../domain/currency/catalog';
 
 export type ExpenseFormModel = {
@@ -105,6 +106,7 @@ export async function submitExpenseForm(input: {
         split,
       },
     });
+    markExpenseSaved();
     return { expenseId: nextExpenseId };
   }
 
@@ -121,5 +123,6 @@ export async function submitExpenseForm(input: {
     input.selectedLedgerId,
   );
 
+  markExpenseSaved();
   return { expenseId };
 }

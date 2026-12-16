@@ -14,6 +14,6 @@ test("calculates the transfer required to settle an equal-split expense", async 
   await expect(page.getByText("RECOMMENDED TRANSFERS", { exact: true })).toBeVisible();
   await expect(page.getByText("Sam", { exact: true }).last()).toBeVisible();
   await expect(page.getByText("Alex", { exact: true }).last()).toBeVisible();
-  await expect(page.getByText("21.25 USD", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("21.25 EUR", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Share Recommendations" })).toBeEnabled();
 });

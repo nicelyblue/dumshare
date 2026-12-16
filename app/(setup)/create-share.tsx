@@ -3,12 +3,12 @@ import { createSetupController } from '../../src/mobile/controllers/setupControl
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { spacingTokens } from '../../src/mobile/theme/tokens';
+import { radiusTokens, spacingTokens } from '../../src/mobile/theme/tokens';
 import { setActiveShareId } from '../../src/mobile/state/activeShareStore';
-import { FormTextInput } from '../../src/mobile/components/FormFields';
+import { FormSelectButton, FormTextInput } from '../../src/mobile/components/FormFields';
 import { Button } from '../../src/mobile/components/Button';
 import { BottomActionBar, ScreenScroll } from '../../src/mobile/components/AppScaffold';
-import { layoutTokens } from '../../src/mobile/theme/layout';
+import { getResponsiveMaxWidth, layoutTokens } from '../../src/mobile/theme/layout';
 import { ScreenHeader } from '../../src/mobile/components/ScreenHeader';
 import { useTheme } from '../../src/mobile/theme/useTheme';
 import { CurrencyPickerSheet } from '../../src/mobile/components/CurrencyPickerSheet';
@@ -29,6 +29,7 @@ export default function CreateShareScreen(): JSX.Element {
   const router = useRouter();
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
+  const maxWidth = getResponsiveMaxWidth(width);
   const [title, setTitle] = useState('');
   const [organizerName, setOrganizerName] = useState('');
   const [defaultCurrency, setDefaultCurrency] = useState(DEFAULT_CURRENCY_CODE);
@@ -37,22 +38,34 @@ export default function CreateShareScreen(): JSX.Element {
   const nextStep: 'add-now' = 'add-now';
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const styles = useMemo(() => StyleSheet.create({
-    root: {
-      flex: 1,
-      backgroundColor: colors.appBackground,
-    },
-    error: {
-      color: colors.destructive,
-      fontSize: 14,
-    },
-    currencyLabel: {
-      color: colors.textPrimary,
-      fontSize: 14,
-      fontWeight: '600',
-      marginTop: spacingTokens.sm,
-    },
-  }), [colors]);
+
+  const selectedCurrencyOption = useMemo(
+    () => CURRENCY_OPTIONS.find((option) => option.code === defaultCurrency),
+    [defaultCurrency],
+  );
+
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        root: {
+          flex: 1,
+          backgroundColor: colors.appBackground,
+        },
+        formCard: {
+          backgroundColor: colors.card,
+          borderRadius: radiusTokens.md,
+          borderWidth: 1,
+          borderColor: colors.border,
+          padding: spacingTokens.lg,
+          gap: spacingTokens.md,
+        },
+        error: {
+          color: colors.destructive,
+          fontSize: 14,
+        },
+      }),
+    [colors],
+  );
 
   async function onCreatePress(): Promise<void> {
     if (isSubmitting) {
@@ -64,7 +77,7 @@ export default function CreateShareScreen(): JSX.Element {
       const result = await submitCreateShare(title, organizerName, nextStep, defaultCurrency);
       setActiveShareId(result.ledgerId);
       if (result.nextStep === 'add-now') {
-        router.push({
+        router.replace({
           pathname: '/(setup)/participants',
           params: { ledgerId: result.ledgerId, ownerName: organizerName.trim() },
         });
@@ -81,40 +94,53 @@ export default function CreateShareScreen(): JSX.Element {
   return (
     <View style={styles.root}>
       <ScreenScroll topInsetOffset={spacingTokens.lg} bottomInsetOffset={layoutTokens.formBottomBarReserve}>
-        <ScreenHeader title="Create a Share" subtitle="Set up your expense sharing group" onBack={() => router.back()} />
-
-        <FormTextInput
-          label="Share Name"
-          accessibilityLabel="Share title"
-          placeholder="e.g., Weekend Trip, Office Lunch"
-          value={title}
-          onChangeText={setTitle}
-          maxLength={100}
+        <ScreenHeader
+          title="Create a Share"
+          subtitle="Set up your expense sharing group"
+          onBack={() => router.back()}
         />
 
-        <FormTextInput
-          label="Your Name"
-          accessibilityLabel="Organizer name"
-          placeholder="Enter your name"
-          value={organizerName}
-          onChangeText={setOrganizerName}
-          maxLength={80}
-        />
+        <View style={styles.formCard}>
+          <FormTextInput
+            label="Share Name"
+            accessibilityLabel="Share title"
+            placeholder="e.g., Weekend Trip, Office Lunch"
+            value={title}
+            onChangeText={setTitle}
+            maxLength={100}
+            returnKeyType="next"
+          />
 
-        <Text style={styles.currencyLabel}>Default currency</Text>
-        <Button
-          variant="secondary"
-          fullWidth
-          accessibilityLabel={`Default currency ${defaultCurrency}`}
-          onPress={() => setCurrencyPickerOpen(true)}
-        >
-          {defaultCurrency}
-        </Button>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+          <FormTextInput
+            label="Your Name"
+            accessibilityLabel="Organizer name"
+            placeholder="Enter your name"
+            value={organizerName}
+            onChangeText={setOrganizerName}
+            maxLength={80}
+            returnKeyType="done"
+          />
+
+          <FormSelectButton
+            label="Default Currency"
+            value={defaultCurrency}
+            subtitle={selectedCurrencyOption?.label}
+            accessibilityLabel={`Default currency ${defaultCurrency}`}
+            onPress={() => setCurrencyPickerOpen(true)}
+          />
+
+          {error ? (
+            <Text accessibilityLiveRegion="polite" style={styles.error}>
+              {error}
+            </Text>
+          ) : null}
+        </View>
       </ScreenScroll>
 
       <BottomActionBar>
-        <Button fullWidth loading={isSubmitting} onPress={onCreatePress}>Create Share</Button>
+        <Button fullWidth loading={isSubmitting} onPress={() => void onCreatePress()}>
+          Create Share
+        </Button>
       </BottomActionBar>
 
       <CurrencyPickerSheet
@@ -122,7 +148,7 @@ export default function CreateShareScreen(): JSX.Element {
         query={currencyQuery}
         options={fuzzyCurrencySearch(CURRENCY_OPTIONS, currencyQuery)}
         selectedCode={defaultCurrency}
-        maxWidth={Math.min(width, 600)}
+        maxWidth={maxWidth}
         onQueryChange={setCurrencyQuery}
         onSelect={(code) => {
           setDefaultCurrency(code);

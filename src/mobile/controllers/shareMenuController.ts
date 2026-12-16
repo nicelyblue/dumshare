@@ -1,4 +1,5 @@
 import { setActiveShareId, getActiveShareState } from '../state/activeShareStore';
+import { markExpenseSaved } from '../state/expenseRefreshStore';
 
 type ShareListItem = {
   ledgerId: string;
@@ -34,8 +35,11 @@ export function createShareMenuController(service: ShareMenuService) {
     async deleteShare(ledgerId: string): Promise<void> {
       await service.deleteShare(ledgerId);
       if (getActiveShareState().activeShareId === ledgerId) {
-        setActiveShareId(null);
+        const remaining = await service.listShares();
+        const nextActiveId = remaining[remaining.length - 1]?.ledgerId ?? null;
+        setActiveShareId(nextActiveId);
       }
+      markExpenseSaved();
     },
 
     async resetAllData(confirmationToken: string): Promise<void> {
@@ -45,6 +49,7 @@ export function createShareMenuController(service: ShareMenuService) {
 
       await service.clearAllData();
       setActiveShareId(null);
+      markExpenseSaved();
     },
   };
 }

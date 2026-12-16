@@ -51,6 +51,7 @@ export const Button = forwardRef<View, ButtonProps>(
       style,
       onPress,
       accessibilityState,
+      accessibilityLabel,
       ...pressableProps
     },
     ref,
@@ -135,6 +136,7 @@ export const Button = forwardRef<View, ButtonProps>(
       <Pressable
         ref={ref}
         accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? (typeof children === 'string' ? children : undefined)}
         accessibilityState={{ ...accessibilityState, disabled: isDisabled, busy: loading }}
         disabled={isDisabled}
         onPress={loading ? undefined : onPress}
@@ -146,7 +148,13 @@ export const Button = forwardRef<View, ButtonProps>(
         {...pressableProps}
       >
         <View style={styles.content}>
-          {loading ? <ActivityIndicator color={textColor} size="small" /> : leftIcon}
+          {loading ? (
+            <ActivityIndicator color={textColor} size="small" />
+          ) : leftIcon ? (
+            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              {leftIcon}
+            </View>
+          ) : null}
           {typeof children === 'string' ? (
             <Text
               style={[
@@ -161,7 +169,11 @@ export const Button = forwardRef<View, ButtonProps>(
           ) : (
             loading ? null : children
           )}
-          {loading ? null : rightIcon}
+          {loading || !rightIcon ? null : (
+            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              {rightIcon}
+            </View>
+          )}
         </View>
       </Pressable>
     );
@@ -196,6 +208,7 @@ export const IconButton = forwardRef<View, IconButtonProps>(
       style,
       onPress,
       accessibilityState,
+      accessibilityLabel,
       ...pressableProps
     },
     ref,
@@ -365,6 +378,7 @@ export const FAB = forwardRef<View, FABProps>(
       style,
       onPress,
       accessibilityState,
+      accessibilityLabel,
       ...pressableProps
     },
     ref,

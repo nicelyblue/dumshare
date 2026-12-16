@@ -1,17 +1,14 @@
-import { Link } from 'expo-router';
-import { useRouter } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { createLedgerAppService } from '../src/mobile/services/ledgerAppService';
 import { bootstrapDummyData } from '../src/mobile/actions/bootstrapDummyData';
+import { initializeActiveShare } from '../src/mobile/state/activeShareStore';
 import { spacingTokens } from '../src/mobile/theme/tokens';
 import { typographyTokens } from '../src/mobile/theme/typography';
 import { useTheme } from '../src/mobile/theme/useTheme';
 import { Button } from '../src/mobile/components/Button';
 import { AppIcon } from '../src/mobile/components/AppIcon';
-
-const appService = createLedgerAppService();
 
 export default function HomeScreen(): JSX.Element {
   const router = useRouter();
@@ -62,6 +59,13 @@ export default function HomeScreen(): JSX.Element {
       color: colors.textMuted,
       textAlign: 'center',
     },
+    loadingWrap: {
+      flex: 1,
+      backgroundColor: colors.appBackground,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacingTokens.md,
+    },
     actionWrap: {
       width: '100%',
       maxWidth: 360,
@@ -74,12 +78,12 @@ export default function HomeScreen(): JSX.Element {
     async function resolveWelcomeVisibility(): Promise<void> {
       try {
         await bootstrapDummyData();
-        const shares = await appService.listShares();
+        const activeShareId = await initializeActiveShare();
         if (cancelled) {
           return;
         }
 
-        if (shares.length > 0) {
+        if (activeShareId) {
           router.replace('/(tabs)');
           return;
         }
@@ -98,7 +102,12 @@ export default function HomeScreen(): JSX.Element {
   }, [router]);
 
   if (!ready) {
-    return <View accessibilityLabel="Loading Dumshare" style={styles.screen} />;
+    return (
+      <View accessibilityLabel="Loading Dumshare" style={styles.loadingWrap}>
+        <AppIcon size={64} />
+        <ActivityIndicator color={colors.accent} />
+      </View>
+    );
   }
 
   return (

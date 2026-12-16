@@ -4,6 +4,7 @@
  */
 
 import { forwardRef, useState, useMemo } from 'react';
+import { Ionicons } from '@expo/vector-icons';
 import {
   Pressable,
   StyleSheet,
@@ -13,6 +14,7 @@ import {
   type TextInputProps,
 } from 'react-native';
 import { radiusTokens, spacingTokens, touchTarget } from '../theme/tokens';
+import { typographyTokens } from '../theme/typography';
 import { useTheme } from '../theme/useTheme';
 
 // ============================================================================
@@ -62,13 +64,13 @@ export const FormTextInput = forwardRef<TextInput, FormTextInputProps>(
 
     const dynamicInputStyles = useMemo(() => ({
       input: {
-        minHeight: 44,
+        minHeight: touchTarget.minimum + 4,
         paddingHorizontal: spacingTokens.md,
         paddingVertical: spacingTokens.sm,
         backgroundColor: colors.inputBackground,
-        borderRadius: 8,
+        borderRadius: radiusTokens.md,
         borderWidth: 1,
-        borderColor: colors.subtleBorder,
+        borderColor: colors.border,
         fontSize: 16,
         color: colors.textPrimary,
       },
@@ -101,7 +103,7 @@ export const FormTextInput = forwardRef<TextInput, FormTextInputProps>(
     return (
       <View style={styles.fieldContainer}>
         {label ? (
-          <Text style={[styles.label, { color: colors.textPrimary }]}>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>
             {label}
             {required ? <Text style={{ color: colors.destructive }}> *</Text> : null}
           </Text>
@@ -370,16 +372,108 @@ export function FormCheckbox({
 }
 
 // ============================================================================
+// SELECT TRIGGER FIELD (FOR SHEETS / PICKERS)
+// ============================================================================
+
+type FormSelectButtonProps = {
+  label?: string;
+  value: string;
+  subtitle?: string;
+  accessibilityLabel?: string;
+  onPress: () => void;
+  disabled?: boolean;
+};
+
+export function FormSelectButton({
+  label,
+  value,
+  subtitle,
+  accessibilityLabel,
+  onPress,
+  disabled,
+}: FormSelectButtonProps): JSX.Element {
+  const { colors } = useTheme();
+
+  const dynamicStyles = useMemo(
+    () =>
+      StyleSheet.create({
+        field: {
+          minHeight: touchTarget.minimum + 4,
+          paddingHorizontal: spacingTokens.md,
+          paddingVertical: spacingTokens.sm,
+          backgroundColor: colors.inputBackground,
+          borderRadius: radiusTokens.md,
+          borderWidth: 1,
+          borderColor: colors.border,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: spacingTokens.sm,
+        },
+        fieldPressed: {
+          opacity: 0.78,
+        },
+        valueWrap: {
+          flex: 1,
+          flexDirection: 'row',
+          alignItems: 'baseline',
+          gap: spacingTokens.xs,
+        },
+        valueText: {
+          fontSize: 16,
+          fontWeight: '600',
+          color: colors.textPrimary,
+        },
+        subtitleText: {
+          fontSize: 13,
+          color: colors.textMuted,
+          flexShrink: 1,
+        },
+      }),
+    [colors],
+  );
+
+  return (
+    <View style={styles.fieldContainer}>
+      {label ? <Text style={[styles.label, { color: colors.textSecondary }]}>{label}</Text> : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? (label ? `${label} ${value}` : value)}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        onPress={onPress}
+        style={({ pressed }) => [
+          dynamicStyles.field,
+          pressed && !disabled && dynamicStyles.fieldPressed,
+          disabled && styles.disabled,
+        ]}
+      >
+        <View style={dynamicStyles.valueWrap}>
+          <Text numberOfLines={1} style={dynamicStyles.valueText}>
+            {value}
+          </Text>
+          {subtitle ? (
+            <Text numberOfLines={1} style={dynamicStyles.subtitleText}>
+              {subtitle}
+            </Text>
+          ) : null}
+        </View>
+        <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
+      </Pressable>
+    </View>
+  );
+}
+
+// ============================================================================
 // STYLES
 // ============================================================================
 
 const styles = StyleSheet.create({
   fieldContainer: {
-    gap: spacingTokens.sm,
+    gap: spacingTokens.xs,
   },
   label: {
-    fontSize: 12,
-    fontWeight: '500' as const,
+    ...typographyTokens.label,
   },
   disabled: {
     opacity: 0.5,

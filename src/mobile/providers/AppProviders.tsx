@@ -1,16 +1,15 @@
-import type { PropsWithChildren } from 'react';
+import type { PropsWithChildren, ReactElement } from 'react';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { bootstrapDummyData } from '../actions/bootstrapDummyData';
+import { initializeActiveShare } from '../state/activeShareStore';
 import { ThemeProvider } from '../theme/ThemeProvider';
 import { initializePreferences } from '../state/preferencesStore';
 
-export function AppProviders({ children }: PropsWithChildren): JSX.Element {
+export function AppProviders({ children }: PropsWithChildren): ReactElement {
   useEffect(() => {
-    // Initialize app preferences from storage (theme, etc.)
     void initializePreferences();
-    // Bootstrap dummy data for demo
-    void bootstrapDummyData();
+    void bootstrapDummyData().then(() => initializeActiveShare());
   }, []);
 
   return (

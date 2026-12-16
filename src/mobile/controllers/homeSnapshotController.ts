@@ -3,7 +3,9 @@ import { createLedgerAppService } from '../services/ledgerAppService';
 import { formatDateTimeLabel } from '../utils/formatDateTimeLabel';
 
 export type HomeParticipantRow = {
+  participantId?: string;
   participantName: string;
+  icon?: string | null;
   netAmountLabel: string;
   balanceLabels: string[];
   statusLabel: 'owes' | 'is owed' | 'settled' | 'mixed';
@@ -98,7 +100,7 @@ export async function loadHomeSnapshotModel(input: LoadHomeSnapshotInput): Promi
       const primaryBalance = balances[0] ?? { netMinor: 0, currency: '' };
       const hasPositive = balances.some((balance) => balance.netMinor > 0);
       const hasNegative = balances.some((balance) => balance.netMinor < 0);
-      const statusLabel =
+      const statusLabel: HomeParticipantRow['statusLabel'] =
         hasPositive && hasNegative
           ? 'mixed'
           : primaryBalance.netMinor < 0
@@ -108,7 +110,9 @@ export async function loadHomeSnapshotModel(input: LoadHomeSnapshotInput): Promi
               : 'settled';
 
       return {
+        participantId: participant.participantId,
         participantName: participant.displayName.trim() || `Participant ${index + 1}`,
+        icon: 'icon' in participant ? (participant as { icon?: string | null }).icon : null,
         netAmountLabel: formatMoney(primaryBalance.netMinor, primaryBalance.currency),
         balanceLabels: balances.map((balance) => formatMoney(balance.netMinor, balance.currency)),
         statusLabel,

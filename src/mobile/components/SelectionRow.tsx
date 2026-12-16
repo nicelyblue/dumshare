@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { radiusTokens, spacingTokens } from '../theme/tokens';
+import { radiusTokens, spacingTokens, touchTarget } from '../theme/tokens';
 import { typographyTokens } from '../theme/typography';
 import { useTheme } from '../theme/useTheme';
 
@@ -17,50 +17,62 @@ type SelectionRowProps = {
 export function SelectionRow({ label, title, subtitle, onPress, leading }: SelectionRowProps): JSX.Element {
   const { colors } = useTheme();
 
-  const dynamicStyles = useMemo(() => StyleSheet.create({
-    root: {
-      gap: spacingTokens.sm,
-    },
-    label: {
-      color: colors.textPrimary,
-      fontSize: 12,
-      fontWeight: '500',
-    },
-    row: {
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radiusTokens.md,
-      backgroundColor: colors.card,
-      minHeight: 58,
-      paddingHorizontal: spacingTokens.md,
-      paddingVertical: spacingTokens.sm,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacingTokens.sm,
-    },
-    leading: {
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-    content: {
-      flex: 1,
-    },
-    title: {
-      ...typographyTokens.body,
-      fontSize: 14,
-      color: colors.textPrimary,
-    },
-    subtitle: {
-      ...typographyTokens.label,
-      color: colors.textMuted,
-      fontSize: 10,
-    },
-  }), [colors]);
+  const dynamicStyles = useMemo(
+    () =>
+      StyleSheet.create({
+        root: {
+          gap: spacingTokens.xs,
+        },
+        label: {
+          ...typographyTokens.label,
+          color: colors.textSecondary,
+        },
+        row: {
+          borderWidth: 1,
+          borderColor: colors.border,
+          borderRadius: radiusTokens.md,
+          backgroundColor: colors.card,
+          minHeight: Math.max(56, touchTarget.minimum),
+          paddingHorizontal: spacingTokens.md,
+          paddingVertical: spacingTokens.sm,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: spacingTokens.sm,
+        },
+        rowPressed: {
+          opacity: 0.78,
+        },
+        leading: {
+          flexDirection: 'row',
+          alignItems: 'center',
+        },
+        content: {
+          flex: 1,
+          gap: 2,
+        },
+        title: {
+          fontSize: 15,
+          lineHeight: 20,
+          fontWeight: '600',
+          color: colors.textPrimary,
+        },
+        subtitle: {
+          fontSize: 12,
+          lineHeight: 16,
+          color: colors.textMuted,
+        },
+      }),
+    [colors],
+  );
 
   return (
     <View style={dynamicStyles.root}>
       <Text style={dynamicStyles.label}>{label}</Text>
-      <Pressable style={dynamicStyles.row} accessibilityRole="button" onPress={onPress}>
+      <Pressable
+        style={({ pressed }) => [dynamicStyles.row, pressed && dynamicStyles.rowPressed]}
+        accessibilityRole="button"
+        onPress={onPress}
+      >
         {leading ? <View style={dynamicStyles.leading}>{leading}</View> : null}
         <View style={dynamicStyles.content}>
           <Text style={dynamicStyles.title}>{title}</Text>
@@ -71,7 +83,3 @@ export function SelectionRow({ label, title, subtitle, onPress, leading }: Selec
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  // Spacing only, colors are now dynamic
-});

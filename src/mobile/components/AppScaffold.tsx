@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useMemo } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { spacingTokens } from '../theme/tokens';
+import { radiusTokens, spacingTokens } from '../theme/tokens';
 import { getResponsiveMaxWidth, layoutTokens } from '../theme/layout';
 import { useTheme } from '../theme/useTheme';
 
@@ -101,7 +101,7 @@ export function AppCard({ children }: AppCardProps): JSX.Element {
   const dynamicCardStyles = useMemo(() => ({
     standard: {
       backgroundColor: colors.card,
-      borderRadius: 8,
+      borderRadius: radiusTokens.md,
       borderWidth: 1,
       borderColor: colors.border,
       padding: spacingTokens.lg,
@@ -114,28 +114,34 @@ export function AppCard({ children }: AppCardProps): JSX.Element {
 type EmptyStateBlockProps = {
   title: string;
   message: string;
+  action?: ReactNode;
 };
 
-export function EmptyStateBlock({ title, message }: EmptyStateBlockProps): JSX.Element {
+export function EmptyStateBlock({ title, message, action }: EmptyStateBlockProps): JSX.Element {
   const { colors } = useTheme();
 
   const dynamicEmptyCardStyles = useMemo(() => ({
     grouped: {
-      backgroundColor: colors.groupedSurface,
-      borderRadius: 8,
+      backgroundColor: colors.card,
+      borderRadius: radiusTokens.md,
+      borderWidth: 1,
+      borderColor: colors.border,
       padding: spacingTokens.lg,
-      gap: spacingTokens.xs,
+      gap: spacingTokens.sm,
     },
     title: {
-      fontSize: 18,
-      lineHeight: 24,
-      fontWeight: '600' as const,
+      fontSize: 17,
+      lineHeight: 23,
+      fontWeight: '700' as const,
       color: colors.textPrimary,
     },
     message: {
-      fontSize: 13,
-      lineHeight: 18,
-      color: colors.textSecondary,
+      fontSize: 14,
+      lineHeight: 20,
+      color: colors.textMuted,
+    },
+    actionWrap: {
+      marginTop: spacingTokens.xs,
     },
   }), [colors]);
 
@@ -143,6 +149,7 @@ export function EmptyStateBlock({ title, message }: EmptyStateBlockProps): JSX.E
     <View style={dynamicEmptyCardStyles.grouped}>
       <Text style={dynamicEmptyCardStyles.title}>{title}</Text>
       <Text style={dynamicEmptyCardStyles.message}>{message}</Text>
+      {action ? <View style={dynamicEmptyCardStyles.actionWrap}>{action}</View> : null}
     </View>
   );
 }

@@ -8,7 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const STORAGE_PREFIX = '@dumshare_prefs:';
 const memoryStorage = new Map<string, string>();
-let isNativeAvailable = true;
+let isNativeAvailable = !(typeof process !== 'undefined' && process.env?.NODE_ENV === 'test' && typeof window === 'undefined');
 
 /**
  * Get value from storage

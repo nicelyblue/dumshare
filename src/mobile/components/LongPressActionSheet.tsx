@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { spacingTokens } from '../theme/tokens';
+import { radiusTokens, spacingTokens, touchTarget } from '../theme/tokens';
+import { typographyTokens } from '../theme/typography';
 import { Button } from './Button';
 import { getResponsiveMaxWidth } from '../theme/layout';
 import { useTheme } from '../theme/useTheme';
@@ -20,7 +21,7 @@ type LongPressActionSheetProps = {
   onClose: () => void;
 };
 
-export function LongPressActionSheet({ visible, options, title, onSelect, onClose }: LongPressActionSheetProps): JSX.Element {
+export function LongPressActionSheet({ visible, options, title, onSelect, onClose }: LongPressActionSheetProps): JSX.Element | null {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { colors } = useTheme();
@@ -38,20 +39,41 @@ export function LongPressActionSheet({ visible, options, title, onSelect, onClos
         },
         sheet: {
           backgroundColor: colors.card,
-          borderTopLeftRadius: 16,
-          borderTopRightRadius: 16,
+          borderTopLeftRadius: radiusTokens.lg,
+          borderTopRightRadius: radiusTokens.lg,
+          borderTopWidth: 1,
+          borderColor: colors.border,
           paddingHorizontal: spacingTokens.lg,
-          paddingTop: spacingTokens.md,
-          paddingBottom: 24,
+          paddingTop: spacingTokens.sm,
           gap: spacingTokens.xs,
         },
+        handle: {
+          width: 36,
+          height: 4,
+          borderRadius: radiusTokens.pill,
+          backgroundColor: colors.border,
+          alignSelf: 'center',
+          marginBottom: spacingTokens.xs,
+        },
         title: {
-          fontSize: 13,
+          ...typographyTokens.sectionLabel,
           color: colors.textMuted,
-          marginBottom: 8,
+          marginBottom: spacingTokens.xs,
         },
         row: {
-          paddingVertical: 14,
+          minHeight: touchTarget.minimum + 4,
+          paddingVertical: spacingTokens.sm,
+          paddingHorizontal: spacingTokens.xs,
+          justifyContent: 'center',
+          borderBottomWidth: 1,
+          borderBottomColor: colors.subtleBorder,
+        },
+        rowLast: {
+          borderBottomWidth: 0,
+        },
+        rowPressed: {
+          backgroundColor: colors.subtleSurface,
+          borderRadius: radiusTokens.sm,
         },
         label: {
           color: colors.textPrimary,
@@ -62,14 +84,16 @@ export function LongPressActionSheet({ visible, options, title, onSelect, onClos
           color: colors.destructive,
         },
         cancelRow: {
-          marginTop: 8,
-          borderTopWidth: 1,
-          borderTopColor: colors.border,
-          paddingTop: spacingTokens.sm,
+          marginTop: spacingTokens.sm,
+          paddingTop: spacingTokens.xs,
         },
       }),
     [colors],
   );
+
+  if (!visible) {
+    return null;
+  }
 
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
@@ -81,11 +105,16 @@ export function LongPressActionSheet({ visible, options, title, onSelect, onClos
             { paddingBottom: insets.bottom + spacingTokens.md, width: '100%', maxWidth, alignSelf: 'center' },
           ]}
         >
+          <View style={styles.handle} />
           {title ? <Text style={styles.title}>{title}</Text> : null}
-          {options.map((option) => (
+          {options.map((option, index) => (
             <Pressable
               key={option.key}
-              style={styles.row}
+              style={({ pressed }) => [
+                styles.row,
+                index === options.length - 1 && styles.rowLast,
+                pressed && styles.rowPressed,
+              ]}
               accessibilityRole="button"
               onPress={() => {
                 onSelect(option.key);

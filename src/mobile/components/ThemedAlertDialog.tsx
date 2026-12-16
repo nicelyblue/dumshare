@@ -17,7 +17,7 @@ type ThemedAlertDialogProps = {
   onClose: () => void;
 };
 
-export function ThemedAlertDialog({ visible, title, message, buttons, onClose }: ThemedAlertDialogProps): JSX.Element {
+export function ThemedAlertDialog({ visible, title, message, buttons, onClose }: ThemedAlertDialogProps): JSX.Element | null {
   const { colors } = useTheme();
   const styles = useMemo(
     () =>
@@ -80,6 +80,10 @@ export function ThemedAlertDialog({ visible, title, message, buttons, onClose }:
       }),
     [colors],
   );
+
+  if (!visible) {
+    return null;
+  }
 
   return (
     <Modal

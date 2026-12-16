@@ -1,4 +1,5 @@
 import { createLedgerAppService } from '../services/ledgerAppService';
+import { markExpenseSaved } from '../state/expenseRefreshStore';
 import { formatDateTimeLabel } from '../utils/formatDateTimeLabel';
 
 export type LedgerHistoryModel = {
@@ -157,4 +158,5 @@ export async function loadLedgerExpenseDetailsModel(input: {
 
 export async function deleteExpenseById(input: { expenseId: string; selectedLedgerId?: string | null }): Promise<void> {
   await createLedgerAppService().deleteExpense(input.expenseId, input.selectedLedgerId);
+  markExpenseSaved();
 }

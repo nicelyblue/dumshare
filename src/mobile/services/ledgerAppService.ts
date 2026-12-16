@@ -1,4 +1,6 @@
 import { DEFAULT_CURRENCY_CODE, isSupportedCurrencyCode } from '../../domain/currency/catalog';
+import { getLedgerPersistenceAdapter } from './ledgerPersistence';
+import type { PersistedLedger } from './ledgerPersistenceTypes';
 
 export type LedgerDashboardSnapshot = {
   ledgerId: string;
@@ -14,6 +16,7 @@ export type LedgerDashboardSnapshot = {
     participants: Array<{
       participantId: string;
       displayName: string;
+      icon?: string | null;
       balancesByCurrency: Array<{
         currency: string;
         paidTotalMinor: number;
@@ -102,6 +105,8 @@ export type LedgerAppService = {
   addParticipant: (input: AddParticipantInput) => Promise<string>;
   renameParticipant: (input: RenameParticipantInput) => Promise<string>;
   removeParticipant: (input: RemoveParticipantInput) => Promise<string>;
+  setParticipantIcon: (input: { participantId: string; icon: string | null; selectedLedgerId?: string | null }) => Promise<void>;
+  clearAllShares: () => Promise<void>;
   loadHomeSnapshot: (input: { selectedLedgerId?: string | null }) => Promise<LedgerDashboardSnapshot>;
   loadExpenseReviewSnapshot: (input: { selectedLedgerId?: string | null }) => Promise<ExpenseReviewSnapshot>;
   submitExpenseDraft: (input: {
@@ -173,27 +178,24 @@ export type LedgerAppService = {
   loadSettlementSnapshot: (input: { selectedLedgerId?: string | null; selectedCurrencyCode: string }) => Promise<SettlementSnapshot>;
 };
 
-type InMemoryLedger = LedgerListItem & {
-  defaultCurrency: string;
-  organizerParticipantId: string;
-  participants: Array<{ id: string; displayName: string }>;
-  expenses: Array<{
-    expenseId: string;
-    description: string;
-    currency: string;
-    totalAmountMinor: number;
-    expenseDate: string;
-    createdAt: string;
-    payers: Array<{ participantId: string; paidAmountMinor: number }>;
-    split:
-      | { mode: 'equal'; participants: Array<{ participantId: string }> }
-      | { mode: 'exact'; participants: Array<{ participantId: string; owedAmountMinor: number }> }
-      | { mode: 'percentage'; participants: Array<{ participantId: string; percentageBps: number }> };
-    splitLabel: string;
-  }>;
+type InMemoryLedger = PersistedLedger;
+
+type StoreEntry = {
+  ledgers: InMemoryLedger[];
+  hydrated: boolean;
+  hydrationPromise: Promise<void> | null;
+  writeChain: Promise<void>;
 };
 
-const inMemoryByDb = new Map<string, { ledgers: InMemoryLedger[] }>();
+const inMemoryByDb = new Map<string, StoreEntry>();
+
+export function evictLedgerServiceCache(dbName?: string): void {
+  if (dbName) {
+    inMemoryByDb.delete(dbName);
+    return;
+  }
+  inMemoryByDb.clear();
+}
 
 const FALLBACK_USD_PER_UNIT: Record<string, number> = {
   USD: 1,
@@ -208,13 +210,18 @@ let cachedRates: Record<string, Record<string, number>> | null = null;
 let cacheTimestamp = 0;
 const CACHE_DURATION_MS = 3600000;
 
-function getStore(dbName: string): { ledgers: InMemoryLedger[] } {
+function getStore(dbName: string): StoreEntry {
   const existing = inMemoryByDb.get(dbName);
   if (existing) {
     return existing;
   }
 
-  const created = { ledgers: [] as InMemoryLedger[] };
+  const created: StoreEntry = {
+    ledgers: [],
+    hydrated: false,
+    hydrationPromise: null,
+    writeChain: Promise.resolve(),
+  };
   inMemoryByDb.set(dbName, created);
   return created;
 }
@@ -413,6 +420,40 @@ async function convertMinorAmountAsync(minorAmount: number, fromCurrency: string
 export function createLedgerAppService(dbName = 'dumshare-ui'): LedgerAppService {
   const store = getStore(dbName);
 
+  async function ensureHydrated(): Promise<void> {
+    if (store.hydrated) {
+      return;
+    }
+    if (!store.hydrationPromise) {
+      store.hydrationPromise = getLedgerPersistenceAdapter()
+        .loadLedgers(dbName)
+        .then((loaded) => {
+          if (!store.hydrated) {
+            store.ledgers = loaded;
+            store.hydrated = true;
+          }
+        })
+        .finally(() => {
+          store.hydrationPromise = null;
+        });
+    }
+    await store.hydrationPromise;
+  }
+
+  async function persist(): Promise<void> {
+    const adapter = getLedgerPersistenceAdapter();
+    const nextWrite = store.writeChain.then(() => adapter.saveLedgers(dbName, store.ledgers));
+    store.writeChain = nextWrite.catch(() => {});
+    await nextWrite;
+  }
+
+  async function clearPersisted(): Promise<void> {
+    const adapter = getLedgerPersistenceAdapter();
+    const nextWrite = store.writeChain.then(() => adapter.clearLedgers(dbName));
+    store.writeChain = nextWrite.catch(() => {});
+    await nextWrite;
+  }
+
   function resolveTargetLedger(selectedLedgerId?: string | null): InMemoryLedger {
     const ledgerId = selectedLedgerId ?? store.ledgers[store.ledgers.length - 1]?.id;
     if (!ledgerId) {
@@ -482,6 +523,13 @@ export function createLedgerAppService(dbName = 'dumshare-ui'): LedgerAppService
       }
     }
 
+    const latestExpense = target.expenses.reduce<InMemoryLedger['expenses'][number] | null>((latest, current) => {
+      if (!latest) {
+        return current;
+      }
+      return current.createdAt.localeCompare(latest.createdAt) > 0 ? current : latest;
+    }, null);
+
     return {
       ledgerId: target.id,
       hasLedger: true,
@@ -490,12 +538,13 @@ export function createLedgerAppService(dbName = 'dumshare-ui'): LedgerAppService
       organizerParticipantId: target.organizerParticipantId,
       defaultCurrency: target.defaultCurrency,
       participantCount: target.participants.length,
-      latestActivityLabel: 'No expenses yet',
-      latestActivityAt: '',
+      latestActivityLabel: latestExpense ? latestExpense.description : 'No expenses yet',
+      latestActivityAt: latestExpense ? latestExpense.createdAt : '',
       balanceSummary: {
         participants: target.participants.map((participant) => ({
           participantId: participant.id,
           displayName: participant.displayName,
+          icon: participant.icon ?? null,
           balancesByCurrency: (() => {
             const computed = Array.from(balancesByParticipantCurrency.get(participant.id)?.entries() ?? []).map(([currency, totals]) => ({
               currency,
@@ -635,14 +684,20 @@ export function createLedgerAppService(dbName = 'dumshare-ui'): LedgerAppService
       return { hasLedger: true, recommendations: [] };
     }
 
-    // Collect all unique expense currencies upfront
+    // Collect only expense currencies that actually differ from the settlement currency
     const expenseCurrencies = new Set<string>();
     for (const expense of target.expenses) {
-      expenseCurrencies.add(expense.currency.trim().toUpperCase());
+      const normalizedExpenseCurrency = expense.currency.trim().toUpperCase();
+      if (normalizedExpenseCurrency !== selectedCurrencyCode) {
+        expenseCurrencies.add(normalizedExpenseCurrency);
+      }
     }
 
-    // Fetch all exchange rates in parallel
-    const ratesCache = await buildRatesCacheMap(expenseCurrencies);
+    // Fetch exchange rates only when cross-currency conversion is needed
+    const ratesCache =
+      expenseCurrencies.size > 0
+        ? await buildRatesCacheMap(expenseCurrencies)
+        : new Map<string, Record<string, number>>();
 
     const netByParticipant = new Map<string, number>();
     for (const participant of target.participants) {
@@ -747,6 +802,7 @@ export function createLedgerAppService(dbName = 'dumshare-ui'): LedgerAppService
     },
     selectedLedgerId?: string | null,
   ): Promise<string> {
+    await ensureHydrated();
     const ledger = resolveTargetLedger(selectedLedgerId);
     const expenseId = createId('expense');
     const splitLabel = input.split.mode === 'equal' ? 'Equal split' : input.split.mode === 'exact' ? 'Custom amount split' : 'Percentage split';
@@ -761,21 +817,28 @@ export function createLedgerAppService(dbName = 'dumshare-ui'): LedgerAppService
       split: input.split,
       splitLabel,
     });
+    await persist();
     return expenseId;
   }
 
   async function deleteExpense(expenseId: string, selectedLedgerId?: string | null): Promise<void> {
+    await ensureHydrated();
     const ledger = resolveTargetLedger(selectedLedgerId);
     const idx = ledger.expenses.findIndex((entry) => entry.expenseId === expenseId);
     if (idx === -1) {
       throw new Error('Expense not found');
     }
     ledger.expenses.splice(idx, 1);
+    await persist();
   }
 
   return {
-    listShares: async () => store.ledgers.map(({ id, title, organizerName }) => ({ id, title, organizerName })),
+    listShares: async () => {
+      await ensureHydrated();
+      return store.ledgers.map(({ id, title, organizerName }) => ({ id, title, organizerName }));
+    },
     createShare: async (input) => {
+      await ensureHydrated();
       const title = validateRequiredField(input.title, 'Share title');
       const organizerName = validateRequiredField(input.organizerName, 'Organizer name');
       const defaultCurrency = (input.defaultCurrency ?? DEFAULT_CURRENCY_CODE).trim().toUpperCase();
@@ -793,9 +856,11 @@ export function createLedgerAppService(dbName = 'dumshare-ui'): LedgerAppService
         participants: [{ id: organizerParticipantId, displayName: organizerName }],
         expenses: [],
       });
+      await persist();
       return id;
     },
     editShare: async (input) => {
+      await ensureHydrated();
       const ledgerId = validateRequiredField(input.ledgerId, 'Ledger id');
       const title = validateRequiredField(input.title, 'Share title');
       const ledger = store.ledgers.find((entry) => entry.id === ledgerId);
@@ -803,25 +868,34 @@ export function createLedgerAppService(dbName = 'dumshare-ui'): LedgerAppService
         throw new Error('Ledger not found');
       }
       ledger.title = title;
+      await persist();
       return ledgerId;
     },
     deleteShare: async (ledgerId) => {
+      await ensureHydrated();
       const normalizedLedgerId = validateRequiredField(ledgerId, 'Ledger id');
       const index = store.ledgers.findIndex((ledger) => ledger.id === normalizedLedgerId);
       if (index === -1) {
         throw new Error('Ledger not found');
       }
       store.ledgers.splice(index, 1);
+      await persist();
     },
-    resolveInitialActiveShareId: async () => store.ledgers[store.ledgers.length - 1]?.id ?? null,
+    resolveInitialActiveShareId: async () => {
+      await ensureHydrated();
+      return store.ledgers[store.ledgers.length - 1]?.id ?? null;
+    },
     addParticipant: async (input) => {
+      await ensureHydrated();
       const displayName = validateRequiredField(input.displayName, 'Participant name');
       const ledger = resolveTargetLedger(input.selectedLedgerId);
       const participantId = createId('participant');
       ledger.participants.push({ id: participantId, displayName });
+      await persist();
       return participantId;
     },
     renameParticipant: async (input) => {
+      await ensureHydrated();
       const participantId = validateRequiredField(input.participantId, 'Participant id');
       const displayName = validateRequiredField(input.displayName, 'Participant name');
       const ledger = resolveTargetLedger(input.selectedLedgerId);
@@ -830,9 +904,14 @@ export function createLedgerAppService(dbName = 'dumshare-ui'): LedgerAppService
         throw new Error('Participant not found');
       }
       participant.displayName = displayName;
+      if (participant.id === ledger.organizerParticipantId) {
+        ledger.organizerName = displayName;
+      }
+      await persist();
       return participantId;
     },
     removeParticipant: async (input) => {
+      await ensureHydrated();
       const participantId = validateRequiredField(input.participantId, 'Participant id');
       const ledger = resolveTargetLedger(input.selectedLedgerId);
       const index = ledger.participants.findIndex((entry) => entry.id === participantId);
@@ -840,21 +919,42 @@ export function createLedgerAppService(dbName = 'dumshare-ui'): LedgerAppService
         throw new Error('Participant not found');
       }
       ledger.participants.splice(index, 1);
+      await persist();
       return participantId;
     },
+    setParticipantIcon: async (input) => {
+      await ensureHydrated();
+      const participantId = validateRequiredField(input.participantId, 'Participant id');
+      const ledger = resolveTargetLedger(input.selectedLedgerId);
+      const participant = ledger.participants.find((entry) => entry.id === participantId);
+      if (!participant) {
+        throw new Error('Participant not found');
+      }
+      participant.icon = input.icon;
+      await persist();
+    },
+    clearAllShares: async () => {
+      await ensureHydrated();
+      store.ledgers = [];
+      await clearPersisted();
+    },
     loadHomeSnapshot: async (input) => {
+      await ensureHydrated();
       return buildHomeSnapshot(input.selectedLedgerId);
     },
     loadExpenseReviewSnapshot: async (input) => {
+      await ensureHydrated();
       return buildExpenseReviewSnapshot(input.selectedLedgerId);
     },
     submitExpenseDraft,
     replaceExpense: async (input) => {
+      await ensureHydrated();
       await deleteExpense(input.expenseId, input.selectedLedgerId);
       return submitExpenseDraft(input.draft, input.selectedLedgerId);
     },
     deleteExpense,
     loadLedgerHistory: async (input) => {
+      await ensureHydrated();
       const ledger = resolveTargetLedger(input.selectedLedgerId);
       return {
         entries: [...ledger.expenses]
@@ -874,6 +974,7 @@ export function createLedgerAppService(dbName = 'dumshare-ui'): LedgerAppService
       };
     },
     loadLedgerExpenseDetails: async (input) => {
+      await ensureHydrated();
       const ledger = resolveTargetLedger(input.selectedLedgerId);
       const expense = ledger.expenses.find((entry) => entry.expenseId === input.expenseId);
       if (!expense) {
@@ -912,6 +1013,7 @@ export function createLedgerAppService(dbName = 'dumshare-ui'): LedgerAppService
       };
     },
     loadSettlementSnapshot: async (input) => {
+      await ensureHydrated();
       return buildSettlementSnapshotAsync(input);
     },
   };

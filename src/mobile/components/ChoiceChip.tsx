@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { radiusTokens, spacingTokens } from '../theme/tokens';
+import { radiusTokens, spacingTokens, touchTarget } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
 type ChoiceChipProps = {
@@ -17,27 +17,28 @@ export function ChoiceChip({ label, active, onPress }: ChoiceChipProps): JSX.Ele
         chip: {
           borderWidth: 1,
           borderColor: colors.border,
-          borderRadius: radiusTokens.md,
+          borderRadius: radiusTokens.pill,
           backgroundColor: colors.card,
-          paddingHorizontal: spacingTokens.md,
-          height: 40,
+          paddingHorizontal: spacingTokens.lg,
+          minHeight: touchTarget.minimum - 4,
           alignItems: 'center',
           justifyContent: 'center',
           alignSelf: 'flex-start',
         },
         chipActive: {
-          backgroundColor: colors.inverse,
-          borderColor: colors.inverse,
+          backgroundColor: colors.accent,
+          borderColor: colors.accent,
         },
         chipPressed: {
-          opacity: 0.75,
+          opacity: 0.78,
         },
         text: {
           color: colors.textPrimary,
-          fontWeight: '500',
+          fontSize: 14,
+          fontWeight: '600',
         },
         textActive: {
-          color: colors.card,
+          color: colors.accentForeground,
         },
       }),
     [colors],
@@ -45,6 +46,8 @@ export function ChoiceChip({ label, active, onPress }: ChoiceChipProps): JSX.Ele
 
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: Boolean(active) }}
       style={({ pressed }) => [styles.chip, active ? styles.chipActive : null, pressed ? styles.chipPressed : null]}
       onPress={onPress}
     >

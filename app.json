@@ -4,7 +4,8 @@
     "icon": "./assets/dumshare-icon.png",
     "plugins": [
       "expo-router",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-sqlite"
     ],
     "extra": {
       "router": {},

@@ -11,12 +11,12 @@ test("adds an equal-split expense and shows it in the ledger", async ({ page }) 
   await page.getByRole("button", { name: "Save Expense" }).click();
 
   await expect(page.getByText("Dinner", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("+21.25 USD", { exact: true })).toBeVisible();
-  await expect(page.getByText("-21.25 USD", { exact: true })).toBeVisible();
+  await expect(page.getByText("+21.25 EUR", { exact: true })).toBeVisible();
+  await expect(page.getByText("-21.25 EUR", { exact: true })).toBeVisible();
 
   await page.getByRole("tab", { name: /Ledger/ }).click();
   await expect(page.getByText("Dinner", { exact: true }).last()).toBeVisible();
-  await expect(page.getByText("42.50 USD", { exact: true })).toBeVisible();
+  await expect(page.getByText("42.50 EUR", { exact: true })).toBeVisible();
   await expect(page.getByText("Paid by", { exact: true })).toBeVisible();
   await expect(page.getByText("2 participants", { exact: true })).toBeVisible();
 });
@@ -34,6 +34,6 @@ test("saves an exact split instead of replacing it with equal amounts", async ({
   await page.getByRole("button", { name: "Confirm Split" }).click();
   await page.getByRole("button", { name: "Save Expense" }).click();
 
-  await expect(page.getByText("+30.00 USD", { exact: true })).toBeVisible();
-  await expect(page.getByText("-30.00 USD", { exact: true })).toBeVisible();
+  await expect(page.getByText("+30.00 EUR", { exact: true })).toBeVisible();
+  await expect(page.getByText("-30.00 EUR", { exact: true })).toBeVisible();
 });
