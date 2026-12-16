@@ -1,22 +1,12 @@
-# Dumshare v0.1.0
+# Dumshare v0.2.0
 
 ## Highlights
 
-- Repository cleaned and prepared for first public open-source release
-- Added complete contributor-facing documentation and policies
-- Added GPL-3.0-or-later licensing
-- Improved release hygiene for Android/mobile artifact handling
-
-## Included in this release
-
-- Cleanup and release hardening (`.gitignore`, docs, licensing)
-- Existing app capabilities for shared expenses, balances, and settlement flows
-- Test suite passing at release cut
+- **On-device SQLite persistence** — Shares, participants, custom icons, and expenses now persist locally via `expo-sqlite` on Android/iOS (and `localStorage` on web) across app restarts and reboots.
+- **UI & flow overhaul** — Cohesive visual hierarchy, semantic light/dark theming, refined split editor (Equal, Exact Amount, Percentage), improved currency picker, and accessibility polish across every screen.
+- **Redesigned logo & icons** — Updated Dumshare app icon, Android adaptive icon, and in-app mark.
+- **Hardened Android release flows** — Fixes for Android runtime behavior, mobile setup/settlement flows, and expanded unit + Playwright E2E test coverage.
 
 ## Build Artifacts
 
-- Android APK: to be attached from release build pipeline
-
-## Known Limitations
-
-- Release signing/EAS profile setup may be required in the target GitHub/Expo account before production APK generation
+- Android APK: `dumshare-v0.2.0.apk` (attached to this GitHub release)
