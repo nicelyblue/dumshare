@@ -1,6 +1,8 @@
 {
   "expo": {
-    "version": "0.2.0",
+    "name": "Dumshare",
+    "slug": "dumshare",
+    "version": "0.2.1",
     "scheme": "dumshare",
     "icon": "./assets/dumshare-icon.png",
     "plugins": [
@@ -17,7 +19,7 @@
     "owner": "somewhatjesus",
     "android": {
       "package": "com.dumshare.app",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "foregroundImage": "./assets/dumshare-adaptive-foreground.png",
         "backgroundColor": "#365F7D"

@@ -1,12 +1,10 @@
-# Dumshare v0.2.0
+# Dumshare v0.2.1
 
 ## Highlights
 
-- **On-device SQLite persistence** — Shares, participants, custom icons, and expenses now persist locally via `expo-sqlite` on Android/iOS (and `localStorage` on web) across app restarts and reboots.
-- **UI & flow overhaul** — Cohesive visual hierarchy, semantic light/dark theming, refined split editor (Equal, Exact Amount, Percentage), improved currency picker, and accessibility polish across every screen.
-- **Redesigned logo & icons** — Updated Dumshare app icon, Android adaptive icon, and in-app mark.
-- **Hardened Android release flows** — Fixes for Android runtime behavior, mobile setup/settlement flows, and expanded unit + Playwright E2E test coverage.
+- **Standardized `Dumshare` app title** — Fixed the Android app drawer / APK name and web title to display `Dumshare` consistently with a capital `D`.
+- **Auto-balanced custom splits** — When entering Exact Amounts or Percentages, unspecified participants now automatically split the remaining balance (or remaining percentage) evenly in exact integer units, with an `Auto` indicator and a `Reset` action.
 
 ## Build Artifacts
 
-- Android APK: `dumshare-v0.2.0.apk` (attached to this GitHub release)
+- Android APK: `dumshare-v0.2.1.apk` (attached to this GitHub release)

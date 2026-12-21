@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.2.1] - 2026-12-21
+
+### Added
+
+- Auto-balancing for unspecified participants when entering Exact Amount or Percentage splits, with an `Auto` indicator and one-tap `Reset`
+
+### Fixed
+
+- Standardized the Android app drawer / APK display name and web title to `Dumshare`
+
 ## [0.2.0] - 2026-12-16
 
 ### Added

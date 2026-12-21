@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 
 type ExpoConfig = {
   expo?: {
+    name?: string;
     icon?: string;
     android?: {
       adaptiveIcon?: {
@@ -34,6 +35,7 @@ describe('launcher icon configuration', () => {
     const icon = config.expo?.icon;
     const foreground = config.expo?.android?.adaptiveIcon?.foregroundImage;
 
+    expect(config.expo?.name).toBe('Dumshare');
     expect(icon).toBe('./assets/dumshare-icon.png');
     expect(foreground).toBe('./assets/dumshare-adaptive-foreground.png');
     expect(config.expo?.android?.adaptiveIcon?.backgroundColor).toBe('#365F7D');

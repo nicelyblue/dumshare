@@ -35,6 +35,13 @@ import { ChoiceChip } from '../src/mobile/components/ChoiceChip';
 import { ParticipantAvatar } from '../src/mobile/components/ParticipantAvatar';
 import { CurrencyPickerSheet } from '../src/mobile/components/CurrencyPickerSheet';
 import { ThemedAlertDialog, type ThemedAlertButton } from '../src/mobile/components/ThemedAlertDialog';
+import {
+  autoBalanceExactValues,
+  autoBalancePercentValues,
+  parseNonNegativeScaledInt,
+  updateExactValueWithAutoBalance,
+  updatePercentValueWithAutoBalance,
+} from '../src/mobile/utils/splitAutoBalance';
 
 type PickerMode = 'none' | 'currency' | 'paidBy' | 'splitBetween';
 type SplitMethod = 'equal' | 'exact' | 'percent';
@@ -65,7 +72,7 @@ export function allocatePercentageSplitMinor(
   percentValues: Record<string, string>,
 ): Record<string, number> {
   const rows = participantIds.map((participantId, order) => {
-    const percentageBps = Math.max(0, Math.round(Number.parseFloat(percentValues[participantId] || '0') * 100));
+    const percentageBps = parseNonNegativeScaledInt(percentValues[participantId], 100);
     const numerator = totalMinor * percentageBps;
     return {
       participantId,
@@ -131,6 +138,8 @@ export default function AddExpenseScreen(): JSX.Element {
   const [configParticipantIds, setConfigParticipantIds] = useState<string[]>([]);
   const [configExactValues, setConfigExactValues] = useState<Record<string, string>>({});
   const [configPercentValues, setConfigPercentValues] = useState<Record<string, string>>({});
+  const [pinnedExactIds, setPinnedExactIds] = useState<Set<string>>(() => new Set());
+  const [pinnedPercentIds, setPinnedPercentIds] = useState<Set<string>>(() => new Set());
   const [isSaving, setIsSaving] = useState(false);
   const [alertDialog, setAlertDialog] = useState<{ title: string; message: string; buttons: ThemedAlertButton[] } | null>(null);
 
@@ -338,10 +347,20 @@ export default function AddExpenseScreen(): JSX.Element {
           alignItems: 'center',
           marginBottom: spacingTokens.xs,
         },
+        participantHeaderActions: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: spacingTokens.md,
+        },
         selectAllText: {
           fontSize: 13,
           fontWeight: '600',
           color: colors.accent,
+        },
+        resetSplitText: {
+          fontSize: 13,
+          fontWeight: '600',
+          color: colors.textMuted,
         },
         participantList: {
           flex: 1,
@@ -381,6 +400,11 @@ export default function AddExpenseScreen(): JSX.Element {
           fontSize: 15,
           color: colors.textPrimary,
         },
+        participantInputRow: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: spacingTokens.xs,
+        },
         participantInput: {
           borderWidth: 1,
           borderColor: colors.border,
@@ -396,6 +420,19 @@ export default function AddExpenseScreen(): JSX.Element {
         },
         participantInputDisabled: {
           opacity: 0.45,
+        },
+        autoBadge: {
+          paddingHorizontal: 6,
+          paddingVertical: 2,
+          borderRadius: radiusTokens.pill,
+          backgroundColor: colors.subtleSurface,
+          borderWidth: 1,
+          borderColor: colors.subtleBorder,
+        },
+        autoBadgeText: {
+          fontSize: 11,
+          fontWeight: '600',
+          color: colors.textMuted,
         },
         shareBlock: {
           alignItems: 'flex-end',
@@ -616,7 +653,7 @@ export default function AddExpenseScreen(): JSX.Element {
 
   function buildSubmittedSplitAmountsMinor(): Record<string, number> {
     const ids = splitParticipantIds;
-    const totalMinor = Math.round(Number.parseFloat(amount || '0') * 100);
+    const totalMinor = parseNonNegativeScaledInt(amount, 100);
     if (ids.length === 0 || totalMinor <= 0) {
       return {};
     }
@@ -624,7 +661,7 @@ export default function AddExpenseScreen(): JSX.Element {
       return allocatePercentageSplitMinor(totalMinor, ids, percentValues);
     }
     const allocations = Object.fromEntries(
-      ids.map((id) => [id, Math.round(Number.parseFloat(exactValues[id] || '0') * 100)]),
+      ids.map((id) => [id, parseNonNegativeScaledInt(exactValues[id], 100)]),
     );
     const differenceMinor = totalMinor - Object.values(allocations).reduce((sum, value) => sum + value, 0);
     if (Math.abs(differenceMinor) <= 1) {
@@ -635,36 +672,117 @@ export default function AddExpenseScreen(): JSX.Element {
 
   function openSplitConfig(): void {
     const ids = splitParticipantIds;
-    const totalMinor = Math.round(Number.parseFloat(amount || '0') * 100);
-    const equalMinor = ids.length > 0 ? Math.floor(totalMinor / ids.length) : 0;
-    const equalRemainder = ids.length > 0 ? totalMinor - equalMinor * ids.length : 0;
-    const equalPercentBps = ids.length > 0 ? Math.floor(10000 / ids.length) : 0;
-    const percentRemainderBps = ids.length > 0 ? 10000 - equalPercentBps * ids.length : 0;
+    const totalMinor = parseNonNegativeScaledInt(amount, 100);
+    const emptyPinned = new Set<string>();
+    const defaultExact = autoBalanceExactValues({
+      totalMinor,
+      participantIds: ids,
+      values: {},
+      pinnedIds: emptyPinned,
+    });
+    const defaultPercent = autoBalancePercentValues({
+      participantIds: ids,
+      values: {},
+      pinnedIds: emptyPinned,
+    });
     const nextExact: Record<string, string> = {};
     const nextPercent: Record<string, string> = {};
-    ids.forEach((id, index) => {
-      nextExact[id] = exactValues[id] ?? ((equalMinor + (index < equalRemainder ? 1 : 0)) / 100).toFixed(2);
-      nextPercent[id] = percentValues[id] ?? `${(equalPercentBps + (index < percentRemainderBps ? 1 : 0)) / 100}`;
+    ids.forEach((id) => {
+      nextExact[id] = exactValues[id] ?? defaultExact[id] ?? '0.00';
+      nextPercent[id] = percentValues[id] ?? defaultPercent[id] ?? '0';
     });
     setConfigMethod(splitMode === 'percent' ? 'percent' : 'exact');
     setConfigParticipantIds(ids);
     setConfigExactValues(nextExact);
     setConfigPercentValues(nextPercent);
+    setPinnedExactIds(new Set());
+    setPinnedPercentIds(new Set());
     setSplitConfigVisible(true);
   }
 
-  function calculateAssignedAmount(): number {
-    const total = Number.parseFloat(amount || '0');
-    if (configParticipantIds.length === 0 || total <= 0) {
-      return 0;
-    }
-    if (configMethod === 'equal') {
-      return total;
-    }
+  function updateConfigParticipants(nextIds: string[]): void {
+    const selectedSet = new Set(nextIds);
+    const totalMinor = parseNonNegativeScaledInt(amount, 100);
+    const nextPinnedExact = new Set([...pinnedExactIds].filter((id) => selectedSet.has(id)));
+    const nextPinnedPercent = new Set([...pinnedPercentIds].filter((id) => selectedSet.has(id)));
+
+    const clearedExact: Record<string, string> = { ...configExactValues };
+    const clearedPercent: Record<string, string> = { ...configPercentValues };
+    participants.forEach((participant) => {
+      if (!selectedSet.has(participant.participantId)) {
+        clearedExact[participant.participantId] = '0.00';
+        clearedPercent[participant.participantId] = '0';
+      }
+    });
+
+    setConfigParticipantIds(nextIds);
+    setPinnedExactIds(nextPinnedExact);
+    setPinnedPercentIds(nextPinnedPercent);
+    setConfigExactValues(
+      autoBalanceExactValues({
+        totalMinor,
+        participantIds: nextIds,
+        values: clearedExact,
+        pinnedIds: nextPinnedExact,
+      }),
+    );
+    setConfigPercentValues(
+      autoBalancePercentValues({
+        participantIds: nextIds,
+        values: clearedPercent,
+        pinnedIds: nextPinnedPercent,
+      }),
+    );
+  }
+
+  function handleConfigExactChange(participantId: string, value: string): void {
+    const totalMinor = parseNonNegativeScaledInt(amount, 100);
+    const result = updateExactValueWithAutoBalance({
+      totalMinor,
+      participantIds: configParticipantIds,
+      values: configExactValues,
+      pinnedIds: pinnedExactIds,
+      editedParticipantId: participantId,
+      rawValue: value,
+    });
+    setConfigExactValues(result.values);
+    setPinnedExactIds(result.pinnedIds);
+  }
+
+  function handleConfigPercentChange(participantId: string, value: string): void {
+    const result = updatePercentValueWithAutoBalance({
+      participantIds: configParticipantIds,
+      values: configPercentValues,
+      pinnedIds: pinnedPercentIds,
+      editedParticipantId: participantId,
+      rawValue: value,
+    });
+    setConfigPercentValues(result.values);
+    setPinnedPercentIds(result.pinnedIds);
+  }
+
+  function handleResetActiveSplitMethod(): void {
+    const emptyPinned = new Set<string>();
     if (configMethod === 'exact') {
-      return configParticipantIds.reduce((sum, id) => sum + Number.parseFloat(configExactValues[id] || '0'), 0);
+      setPinnedExactIds(emptyPinned);
+      setConfigExactValues(
+        autoBalanceExactValues({
+          totalMinor: parseNonNegativeScaledInt(amount, 100),
+          participantIds: configParticipantIds,
+          values: configExactValues,
+          pinnedIds: emptyPinned,
+        }),
+      );
+    } else if (configMethod === 'percent') {
+      setPinnedPercentIds(emptyPinned);
+      setConfigPercentValues(
+        autoBalancePercentValues({
+          participantIds: configParticipantIds,
+          values: configPercentValues,
+          pinnedIds: emptyPinned,
+        }),
+      );
     }
-    return configParticipantIds.reduce((sum, id) => sum + (total * Number.parseFloat(configPercentValues[id] || '0')) / 100, 0);
   }
 
   function confirmSplitConfig(): void {
@@ -700,6 +818,8 @@ export default function AddExpenseScreen(): JSX.Element {
     setConfigMethod('exact');
     setConfigExactValues({});
     setConfigPercentValues({});
+    setPinnedExactIds(new Set());
+    setPinnedPercentIds(new Set());
     setSplitParticipantIds(participants.map((participant) => participant.participantId));
     setPayerParticipantId(participants[0]?.participantId ?? '');
   }
@@ -717,7 +837,7 @@ export default function AddExpenseScreen(): JSX.Element {
       return;
     }
     const splitExactAmountsMinor = splitMode === 'equal' ? {} : buildSubmittedSplitAmountsMinor();
-    const totalAmountMinor = Math.round(Number.parseFloat(amount || '0') * 100);
+    const totalAmountMinor = parseNonNegativeScaledInt(amount, 100);
     if (
       splitMode !== 'equal' &&
       Object.values(splitExactAmountsMinor).reduce((sum, value) => sum + value, 0) !== totalAmountMinor
@@ -761,14 +881,34 @@ export default function AddExpenseScreen(): JSX.Element {
     }
   }
 
-  const configuredAssignedAmount = calculateAssignedAmount();
-  const configuredTotalMinor = Math.round(Number.parseFloat(amount || '0') * 100);
+  const configuredTotalMinor = parseNonNegativeScaledInt(amount, 100);
+  const configuredExactMinor = configParticipantIds.reduce(
+    (sum, id) => sum + parseNonNegativeScaledInt(configExactValues[id], 100),
+    0,
+  );
+  const configuredPercentBps = configParticipantIds.reduce(
+    (sum, id) => sum + parseNonNegativeScaledInt(configPercentValues[id], 100),
+    0,
+  );
+  const configuredAssignedAmount =
+    configParticipantIds.length === 0 || configuredTotalMinor <= 0
+      ? 0
+      : configMethod === 'equal'
+        ? configuredTotalMinor / 100
+        : configMethod === 'exact'
+          ? configuredExactMinor / 100
+          : (configuredTotalMinor * configuredPercentBps) / 1000000;
   const canConfirmSplit =
     configParticipantIds.length > 0 &&
     (configMethod === 'equal' ||
-      (configuredTotalMinor > 0 && Math.abs(Math.round(configuredAssignedAmount * 100) - configuredTotalMinor) <= 1));
+      (configuredTotalMinor > 0 &&
+        (configMethod === 'exact'
+          ? Math.abs(configuredExactMinor - configuredTotalMinor) <= 1
+          : Math.abs(configuredPercentBps - 10000) <= 1)));
 
   const allConfigSelected = participants.length > 0 && configParticipantIds.length === participants.length;
+  const activePinnedIds = configMethod === 'exact' ? pinnedExactIds : pinnedPercentIds;
+  const hasActivePinned = configMethod !== 'equal' && activePinnedIds.size > 0;
 
   return (
     <View style={dynamicStyles.screen}>
@@ -1013,26 +1153,40 @@ export default function AddExpenseScreen(): JSX.Element {
 
             <View style={dynamicStyles.participantHeader}>
               <Text style={dynamicStyles.splitSectionTitle}>Participants ({participants.length})</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={allConfigSelected ? 'Clear all participants' : 'Select all participants'}
-                onPress={() =>
-                  setConfigParticipantIds(allConfigSelected ? [] : participants.map((participant) => participant.participantId))
-                }
-                style={({ pressed }) => pressed && dynamicStyles.pressed}
-              >
-                <Text style={dynamicStyles.selectAllText}>{allConfigSelected ? 'Clear All' : 'Select All'}</Text>
-              </Pressable>
+              <View style={dynamicStyles.participantHeaderActions}>
+                {hasActivePinned ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Reset split values"
+                    onPress={handleResetActiveSplitMethod}
+                    style={({ pressed }) => pressed && dynamicStyles.pressed}
+                  >
+                    <Text style={dynamicStyles.resetSplitText}>Reset</Text>
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={allConfigSelected ? 'Clear all participants' : 'Select all participants'}
+                  onPress={() =>
+                    updateConfigParticipants(allConfigSelected ? [] : participants.map((participant) => participant.participantId))
+                  }
+                  style={({ pressed }) => pressed && dynamicStyles.pressed}
+                >
+                  <Text style={dynamicStyles.selectAllText}>{allConfigSelected ? 'Clear All' : 'Select All'}</Text>
+                </Pressable>
+              </View>
             </View>
 
             <ScrollView style={dynamicStyles.participantList} contentContainerStyle={dynamicStyles.participantListContent}>
               {participants.map((participant) => {
                 const selected = configParticipantIds.includes(participant.participantId);
-                const numericTotal = Number.parseFloat(amount || '0') || 0;
+                const numericTotal = configuredTotalMinor / 100;
                 const equalAmount =
                   configParticipantIds.length > 0 && selected
                     ? (numericTotal / configParticipantIds.length).toFixed(2)
                     : '0.00';
+                const exactMinorForParticipant = parseNonNegativeScaledInt(configExactValues[participant.participantId], 100);
+                const percentBpsForParticipant = parseNonNegativeScaledInt(configPercentValues[participant.participantId], 100);
                 const sharePercent =
                   !selected
                     ? 0
@@ -1041,10 +1195,15 @@ export default function AddExpenseScreen(): JSX.Element {
                         ? 100 / configParticipantIds.length
                         : 0
                       : configMethod === 'exact'
-                        ? numericTotal > 0
-                          ? (Number.parseFloat(configExactValues[participant.participantId] || '0') / numericTotal) * 100
+                        ? configuredTotalMinor > 0
+                          ? (exactMinorForParticipant / configuredTotalMinor) * 100
                           : 0
-                        : Number.parseFloat(configPercentValues[participant.participantId] || '0');
+                        : percentBpsForParticipant / 100;
+                const isAutoBalanced =
+                  selected &&
+                  configMethod !== 'equal' &&
+                  hasActivePinned &&
+                  !activePinnedIds.has(participant.participantId);
 
                 return (
                   <View
@@ -1057,10 +1216,10 @@ export default function AddExpenseScreen(): JSX.Element {
                       accessibilityLabel={`${selected ? 'Remove' : 'Add'} ${participant.displayName} ${selected ? 'from' : 'to'} split`}
                       accessibilityState={{ checked: selected }}
                       onPress={() =>
-                        setConfigParticipantIds((prev) =>
-                          prev.includes(participant.participantId)
-                            ? prev.filter((id) => id !== participant.participantId)
-                            : [...prev, participant.participantId],
+                        updateConfigParticipants(
+                          selected
+                            ? configParticipantIds.filter((id) => id !== participant.participantId)
+                            : [...configParticipantIds, participant.participantId],
                         )
                       }
                     >
@@ -1078,29 +1237,39 @@ export default function AddExpenseScreen(): JSX.Element {
                           {selected ? formatAmountWithCurrency(Number.parseFloat(equalAmount)) : 'Excluded'}
                         </Text>
                       ) : configMethod === 'exact' ? (
-                        <TextInput
-                          accessibilityLabel={`${participant.displayName} exact amount`}
-                          editable={selected}
-                          style={[dynamicStyles.participantInput, !selected && dynamicStyles.participantInputDisabled]}
-                          value={configExactValues[participant.participantId] ?? equalAmount}
-                          onChangeText={(value) => {
-                            setConfigExactValues((prev) => ({ ...prev, [participant.participantId]: value }));
-                          }}
-                          keyboardType="decimal-pad"
-                          placeholderTextColor={colors.textMuted}
-                        />
+                        <View style={dynamicStyles.participantInputRow}>
+                          <TextInput
+                            accessibilityLabel={`${participant.displayName} exact amount`}
+                            editable={selected}
+                            style={[dynamicStyles.participantInput, !selected && dynamicStyles.participantInputDisabled]}
+                            value={selected ? (configExactValues[participant.participantId] ?? equalAmount) : '0.00'}
+                            onChangeText={(value) => handleConfigExactChange(participant.participantId, value)}
+                            keyboardType="decimal-pad"
+                            placeholderTextColor={colors.textMuted}
+                          />
+                          {isAutoBalanced ? (
+                            <View style={dynamicStyles.autoBadge}>
+                              <Text style={dynamicStyles.autoBadgeText}>Auto</Text>
+                            </View>
+                          ) : null}
+                        </View>
                       ) : (
-                        <TextInput
-                          accessibilityLabel={`${participant.displayName} percentage`}
-                          editable={selected}
-                          style={[dynamicStyles.participantInput, !selected && dynamicStyles.participantInputDisabled]}
-                          value={configPercentValues[participant.participantId] ?? '0'}
-                          onChangeText={(value) => {
-                            setConfigPercentValues((prev) => ({ ...prev, [participant.participantId]: value }));
-                          }}
-                          keyboardType="decimal-pad"
-                          placeholderTextColor={colors.textMuted}
-                        />
+                        <View style={dynamicStyles.participantInputRow}>
+                          <TextInput
+                            accessibilityLabel={`${participant.displayName} percentage`}
+                            editable={selected}
+                            style={[dynamicStyles.participantInput, !selected && dynamicStyles.participantInputDisabled]}
+                            value={selected ? (configPercentValues[participant.participantId] ?? '0') : '0'}
+                            onChangeText={(value) => handleConfigPercentChange(participant.participantId, value)}
+                            keyboardType="decimal-pad"
+                            placeholderTextColor={colors.textMuted}
+                          />
+                          {isAutoBalanced ? (
+                            <View style={dynamicStyles.autoBadge}>
+                              <Text style={dynamicStyles.autoBadgeText}>Auto</Text>
+                            </View>
+                          ) : null}
+                        </View>
                       )}
                     </View>
                     <View style={dynamicStyles.shareBlock}>
